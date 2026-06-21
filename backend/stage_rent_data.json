@@ -1,11 +1,11 @@
 {
-  "nextId": 3,
+  "nextId": 6,
   "inventory": [
     {
       "id": "truss-01",
       "name": "铝合金灯架套装",
       "stock": 18,
-      "available": 16,
+      "available": 18,
       "dailyRate": 320,
       "replacementFee": 1800
     },
@@ -13,7 +13,7 @@
       "id": "beam-01",
       "name": "光束灯",
       "stock": 30,
-      "available": 26,
+      "available": 30,
       "dailyRate": 180,
       "replacementFee": 2600
     },
@@ -41,7 +41,7 @@
       "eventName": "新品发布会",
       "startDate": "2026-06-22",
       "endDate": "2026-06-24",
-      "status": "outbound",
+      "status": "returned",
       "deposit": 6000,
       "transportFee": 800,
       "setupFee": 1500,
@@ -56,11 +56,36 @@
           "quantity": 4
         }
       ],
-      "charges": null,
+      "charges": [
+        {
+          "label": "设备租金",
+          "amount": 4080
+        },
+        {
+          "label": "运输费",
+          "amount": 800
+        },
+        {
+          "label": "搭建费",
+          "amount": 1500
+        },
+        {
+          "label": "损耗扣款",
+          "amount": 0
+        },
+        {
+          "label": "逾期费",
+          "amount": 0
+        },
+        {
+          "label": "优惠减免",
+          "amount": -300
+        }
+      ],
       "damageFee": 0,
       "overdueFee": 0,
       "refundAmount": 0,
-      "payableAmount": 0,
+      "payableAmount": 6080,
       "cancelFee": 0,
       "settlementNote": "",
       "events": [
@@ -73,10 +98,15 @@
           "at": "2026-06-21T14:19:50+08:00",
           "action": "确认出库",
           "note": "设备已锁定库存"
+        },
+        {
+          "at": "2026-06-21T16:32:29+08:00",
+          "action": "归还登记",
+          "note": "归还"
         }
       ],
       "createdAt": "2026-06-21T14:19:50+08:00",
-      "updatedAt": "2026-06-21T14:19:50+08:00"
+      "updatedAt": "2026-06-21T16:32:29+08:00"
     },
     {
       "id": "SR-0002",
@@ -99,11 +129,36 @@
           "quantity": 8
         }
       ],
-      "charges": null,
+      "charges": [
+        {
+          "label": "设备租金",
+          "amount": 4860
+        },
+        {
+          "label": "运输费",
+          "amount": 1200
+        },
+        {
+          "label": "搭建费",
+          "amount": 2600
+        },
+        {
+          "label": "损耗扣款",
+          "amount": 900
+        },
+        {
+          "label": "逾期费",
+          "amount": 0
+        },
+        {
+          "label": "优惠减免",
+          "amount": -0
+        }
+      ],
       "damageFee": 900,
       "overdueFee": 0,
       "refundAmount": 0,
-      "payableAmount": 0,
+      "payableAmount": 9560,
       "cancelFee": 0,
       "settlementNote": "",
       "events": [
@@ -125,6 +180,225 @@
       ],
       "createdAt": "2026-06-21T14:19:50+08:00",
       "updatedAt": "2026-06-21T14:19:50+08:00"
+    },
+    {
+      "id": "SR-0005",
+      "clientName": "星河文化",
+      "eventName": "跨年倒计时",
+      "startDate": "2025-12-30",
+      "endDate": "2026-01-01",
+      "status": "returned",
+      "deposit": 12000,
+      "transportFee": 1500,
+      "setupFee": 3000,
+      "discount": 0,
+      "lines": [
+        {
+          "equipmentId": "audio-01",
+          "quantity": 4
+        },
+        {
+          "equipmentId": "led-01",
+          "quantity": 20
+        }
+      ],
+      "charges": [
+        {
+          "label": "设备租金",
+          "amount": 10800
+        },
+        {
+          "label": "运输费",
+          "amount": 1500
+        },
+        {
+          "label": "搭建费",
+          "amount": 3000
+        },
+        {
+          "label": "损耗扣款",
+          "amount": 0
+        },
+        {
+          "label": "逾期费",
+          "amount": 0
+        },
+        {
+          "label": "优惠减免",
+          "amount": -0
+        }
+      ],
+      "damageFee": 0,
+      "overdueFee": 0,
+      "refundAmount": 0,
+      "payableAmount": 15300,
+      "cancelFee": 0,
+      "settlementNote": "",
+      "events": [
+        {
+          "at": "2025-12-28T10:00:00+08:00",
+          "action": "创建订单",
+          "note": "跨年活动预订"
+        },
+        {
+          "at": "2025-12-29T08:00:00+08:00",
+          "action": "确认出库",
+          "note": "已出库"
+        },
+        {
+          "at": "2026-01-02T10:00:00+08:00",
+          "action": "归还登记",
+          "note": "设备已归还"
+        }
+      ],
+      "createdAt": "2025-12-28T10:00:00+08:00",
+      "updatedAt": "2026-01-02T10:00:00+08:00"
+    }
+  ],
+  "archivedOrders": [
+    {
+      "id": "SR-0003",
+      "clientName": "天韵传媒",
+      "eventName": "年度盛典",
+      "startDate": "2026-01-10",
+      "endDate": "2026-01-12",
+      "status": "settled",
+      "deposit": 8000,
+      "transportFee": 1000,
+      "setupFee": 2000,
+      "discount": 500,
+      "lines": [
+        {
+          "equipmentId": "truss-01",
+          "quantity": 4
+        },
+        {
+          "equipmentId": "led-01",
+          "quantity": 10
+        }
+      ],
+      "charges": [
+        {
+          "label": "设备租金",
+          "amount": 6540
+        },
+        {
+          "label": "运输费",
+          "amount": 1000
+        },
+        {
+          "label": "搭建费",
+          "amount": 2000
+        },
+        {
+          "label": "损耗扣款",
+          "amount": 0
+        },
+        {
+          "label": "逾期费",
+          "amount": 0
+        },
+        {
+          "label": "优惠减免",
+          "amount": -500
+        }
+      ],
+      "damageFee": 0,
+      "overdueFee": 0,
+      "refundAmount": 0,
+      "payableAmount": 9040,
+      "cancelFee": 0,
+      "settlementNote": "已结清",
+      "events": [
+        {
+          "at": "2026-01-08T10:00:00+08:00",
+          "action": "创建订单",
+          "note": "年度盛典预订"
+        },
+        {
+          "at": "2026-01-09T08:00:00+08:00",
+          "action": "确认出库",
+          "note": "已出库"
+        },
+        {
+          "at": "2026-01-13T09:00:00+08:00",
+          "action": "归还登记",
+          "note": "完好归还"
+        },
+        {
+          "at": "2026-01-15T14:00:00+08:00",
+          "action": "完成结算",
+          "note": "已结清"
+        }
+      ],
+      "createdAt": "2026-01-08T10:00:00+08:00",
+      "updatedAt": "2026-01-15T14:00:00+08:00",
+      "archivedAt": "2026-06-21T16:38:13+08:00"
+    },
+    {
+      "id": "SR-0004",
+      "clientName": "远景活动",
+      "eventName": "团建晚会",
+      "startDate": "2025-12-01",
+      "endDate": "2025-12-03",
+      "status": "canceled",
+      "deposit": 5000,
+      "transportFee": 600,
+      "setupFee": 800,
+      "discount": 0,
+      "lines": [
+        {
+          "equipmentId": "beam-01",
+          "quantity": 6
+        }
+      ],
+      "charges": [
+        {
+          "label": "设备租金",
+          "amount": 3240
+        },
+        {
+          "label": "运输费",
+          "amount": 600
+        },
+        {
+          "label": "搭建费",
+          "amount": 800
+        },
+        {
+          "label": "损耗扣款",
+          "amount": 0
+        },
+        {
+          "label": "逾期费",
+          "amount": 0
+        },
+        {
+          "label": "优惠减免",
+          "amount": -0
+        }
+      ],
+      "damageFee": 0,
+      "overdueFee": 0,
+      "refundAmount": 4700,
+      "payableAmount": 300,
+      "cancelFee": 300,
+      "settlementNote": "",
+      "events": [
+        {
+          "at": "2025-11-28T10:00:00+08:00",
+          "action": "创建订单",
+          "note": "团建预订"
+        },
+        {
+          "at": "2025-12-01T09:00:00+08:00",
+          "action": "取消订单",
+          "note": "客户取消活动"
+        }
+      ],
+      "createdAt": "2025-11-28T10:00:00+08:00",
+      "updatedAt": "2025-12-01T09:00:00+08:00",
+      "archivedAt": "2026-06-21T16:38:13+08:00"
     }
   ]
 }

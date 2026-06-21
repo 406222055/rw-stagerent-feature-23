@@ -2,6 +2,7 @@ const state = {
   inventory: [],
   orders: [],
   dashboard: {},
+  archivedOrders: [],
 };
 
 const statusText = {
@@ -44,7 +45,7 @@ function renderMetrics() {
     ["占用押金", money.format(state.dashboard.depositHeld || 0)],
   ];
   document.getElementById("metrics").innerHTML = metrics.map(([label, value]) => `
-    <article class="metric"><span>${label}</span><strong>${value}</strong></article>
+    <article class="metric"><span>${label} <small class="archived-note">（不含归档）</small></span><strong>${value}</strong></article>
   `).join("");
 }
 
@@ -193,4 +194,177 @@ function toast(message) {
   window.toastTimer = setTimeout(() => {
     box.hidden = true;
   }, 2600);
+}
+
+function switchTab(tab) {
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === tab);
+  });
+  document.getElementById("tabMain").hidden = tab !== "main";
+  document.getElementById("tabArchive").hidden = tab !== "archive";
+  if (tab === "archive") {
+    searchArchive();
+  }
+}
+
+async function previewArchive() {
+  const data = await request("/api/archive/preview");
+  const previewEl = document.getElementById("archivePreview");
+  const confirmEl = document.getElementById("archiveConfirm");
+  const resultEl = document.getElementById("archiveResult");
+  resultEl.hidden = true;
+  if (data.total === 0) {
+    previewEl.innerHTML = "<p>当前没有可归档的订单。</p>";
+    previewEl.hidden = false;
+    confirmEl.hidden = true;
+    return;
+  }
+  let html = `<p>共 <strong>${data.total}</strong> 笔三个月前的旧订单，其中 <strong>${data.eligible}</strong> 笔可归档，<strong>${data.skipped}</strong> 笔因状态不符将跳过。</p>`;
+  html += "<table class='archive-table'><thead><tr><th>订单号</th><th>客户</th><th>活动</th><th>状态</th><th>更新时间</th><th>归档</th></tr></thead><tbody>";
+  data.items.forEach(item => {
+    const tag = item.skipped
+      ? `<span class="skip-tag">跳过：${item.skipReason}</span>`
+      : '<span class="ok-tag">可归档</span>';
+    html += `<tr><td>${item.id}</td><td>${item.clientName}</td><td>${item.eventName}</td><td>${statusText[item.status] || item.status}</td><td>${formatDate(item.updatedAt)}</td><td>${tag}</td></tr>`;
+  });
+  html += "</tbody></table>";
+  previewEl.innerHTML = html;
+  previewEl.hidden = false;
+  confirmEl.hidden = data.eligible === 0;
+}
+
+function formatDate(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString("zh-CN");
+}
+
+function cancelArchive() {
+  document.getElementById("archivePreview").hidden = true;
+  document.getElementById("archiveConfirm").hidden = true;
+  document.getElementById("archiveResult").hidden = true;
+}
+
+async function executeArchive() {
+  if (!confirm("确认归档？归档后订单将从主列表移除，但可在归档查询中查看。")) return;
+  const data = await request("/api/archive/execute", { method: "POST" });
+  const resultEl = document.getElementById("archiveResult");
+  let html = `<p>归档完成：共处理 <strong>${data.total}</strong> 笔，成功归档 <strong>${data.archived}</strong> 笔，跳过 <strong>${data.skipped}</strong> 笔。</p>`;
+  html += "<table class='archive-table'><thead><tr><th>订单号</th><th>客户</th><th>结果</th></tr></thead><tbody>";
+  data.items.forEach(item => {
+    const tag = item.archived
+      ? '<span class="ok-tag">已归档</span>'
+      : `<span class="skip-tag">跳过：${item.skipReason}</span>`;
+    html += `<tr><td>${item.id}</td><td>${item.clientName}</td><td>${tag}</td></tr>`;
+  });
+  html += "</tbody></table>";
+  resultEl.innerHTML = html;
+  resultEl.hidden = false;
+  document.getElementById("archiveConfirm").hidden = true;
+  loadOverview();
+}
+
+async function searchArchive() {
+  const month = document.getElementById("archiveMonthFilter").value;
+  const clientName = document.getElementById("archiveClientFilter").value.trim();
+  const params = new URLSearchParams();
+  if (month) params.set("month", month);
+  if (clientName) params.set("clientName", clientName);
+  const url = "/api/archive/orders" + (params.toString() ? "?" + params.toString() : "");
+  const data = await request(url);
+  state.archivedOrders = data;
+  renderArchivedOrders();
+}
+
+function renderArchivedOrders() {
+  const container = document.getElementById("archivedOrders");
+  if (!state.archivedOrders.length) {
+    container.innerHTML = "<p>没有符合条件的归档订单。</p>";
+    return;
+  }
+  container.innerHTML = state.archivedOrders.map(order => {
+    const items = order.lines.map(line => {
+      const equipment = state.inventory.find(item => item.id === line.equipmentId);
+      return `<li>${equipment ? equipment.name : line.equipmentId} × ${line.quantity}</li>`;
+    }).join("");
+    const events = order.events.slice(-4).reverse().map(event => `<li>${event.action}：${event.note}</li>`).join("");
+    return `
+      <article class="order archived-order" onclick="viewArchivedDetail('${order.id}')">
+        <div class="order-head">
+          <div>
+            <h3>${order.id} · ${order.clientName}</h3>
+            <p>${order.eventName}｜${order.startDate} 至 ${order.endDate}</p>
+          </div>
+          <div>
+            <span class="status">${statusText[order.status] || order.status}</span>
+            <span class="status archived-tag">已归档</span>
+          </div>
+        </div>
+        <div class="summary">
+          <div><span>应收</span><strong>${money.format(order.payableAmount)}</strong></div>
+          <div><span>押金</span><strong>${money.format(order.deposit)}</strong></div>
+          <div><span>损耗</span><strong>${money.format(order.damageFee)}</strong></div>
+          <div><span>退还</span><strong>${money.format(order.refundAmount)}</strong></div>
+        </div>
+        <ul class="items">${items}</ul>
+        <ul class="events">${events}</ul>
+        <div class="archived-hint">点击查看详情（只读）</div>
+      </article>
+    `;
+  }).join("");
+}
+
+async function viewArchivedDetail(id) {
+  const order = await request(`/api/archive/orders/${id}`);
+  const items = order.lines.map(line => {
+    const equipment = state.inventory.find(item => item.id === line.equipmentId);
+    return `<li>${equipment ? equipment.name : line.equipmentId} × ${line.quantity}</li>`;
+  }).join("");
+  const charges = (order.charges || []).map(c => `<li>${c.label}：${money.format(c.amount)}</li>`).join("");
+  const events = order.events.map(event => `<li>${formatDate(event.at)} ${event.action}：${event.note}</li>`).join("");
+  const html = `
+    <div class="modal-overlay" onclick="closeModal()">
+      <div class="modal" onclick="event.stopPropagation()">
+        <div class="modal-head">
+          <h2>归档订单详情 ${order.id}</h2>
+          <button class="icon-button" onclick="closeModal()">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="detail-grid">
+            <div><span>客户名称</span><strong>${order.clientName}</strong></div>
+            <div><span>活动名称</span><strong>${order.eventName}</strong></div>
+            <div><span>开始日期</span><strong>${order.startDate}</strong></div>
+            <div><span>结束日期</span><strong>${order.endDate}</strong></div>
+            <div><span>状态</span><strong>${statusText[order.status] || order.status}</strong></div>
+            <div><span>归档时间</span><strong>${formatDate(order.archivedAt)}</strong></div>
+          </div>
+          <h3>费用明细</h3>
+          <ul class="detail-list">${charges}</ul>
+          <div class="summary">
+            <div><span>应收</span><strong>${money.format(order.payableAmount)}</strong></div>
+            <div><span>押金</span><strong>${money.format(order.deposit)}</strong></div>
+            <div><span>损耗</span><strong>${money.format(order.damageFee)}</strong></div>
+            <div><span>退还</span><strong>${money.format(order.refundAmount)}</strong></div>
+          </div>
+          <h3>设备清单</h3>
+          <ul class="detail-list">${items}</ul>
+          <h3>操作记录</h3>
+          <ul class="detail-list events-detail">${events}</ul>
+          <div class="archived-hint">此订单已归档，不可编辑</div>
+        </div>
+      </div>
+    </div>
+  `;
+  const existing = document.getElementById("archivedModal");
+  if (existing) existing.remove();
+  const wrapper = document.createElement("div");
+  wrapper.id = "archivedModal";
+  wrapper.innerHTML = html;
+  document.body.appendChild(wrapper);
+}
+
+function closeModal() {
+  const modal = document.getElementById("archivedModal");
+  if (modal) modal.remove();
 }

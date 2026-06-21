@@ -78,12 +78,14 @@ type Order struct {
 	Events         []Event         `json:"events"`
 	CreatedAt      string          `json:"createdAt"`
 	UpdatedAt      string          `json:"updatedAt"`
+	ArchivedAt     string          `json:"archivedAt,omitempty"`
 }
 
 type StoreData struct {
-	NextID    int         `json:"nextId"`
-	Inventory []Equipment `json:"inventory"`
-	Orders    []Order     `json:"orders"`
+	NextID         int         `json:"nextId"`
+	Inventory      []Equipment `json:"inventory"`
+	Orders         []Order     `json:"orders"`
+	ArchivedOrders []Order     `json:"archivedOrders"`
 }
 
 type App struct {
@@ -119,6 +121,37 @@ type CancelRequest struct {
 	Fee    float64 `json:"fee"`
 }
 
+type ArchivePreviewItem struct {
+	ID         string      `json:"id"`
+	ClientName string      `json:"clientName"`
+	EventName  string      `json:"eventName"`
+	Status     OrderStatus `json:"status"`
+	UpdatedAt  string      `json:"updatedAt"`
+	Skipped    bool        `json:"skipped"`
+	SkipReason string      `json:"skipReason,omitempty"`
+}
+
+type ArchivePreviewResponse struct {
+	Total    int                  `json:"total"`
+	Eligible int                  `json:"eligible"`
+	Skipped  int                  `json:"skipped"`
+	Items    []ArchivePreviewItem `json:"items"`
+}
+
+type ArchiveResultItem struct {
+	ID         string `json:"id"`
+	ClientName string `json:"clientName"`
+	Archived   bool   `json:"archived"`
+	SkipReason string `json:"skipReason,omitempty"`
+}
+
+type ArchiveExecuteResponse struct {
+	Total    int                 `json:"total"`
+	Archived int                 `json:"archived"`
+	Skipped  int                 `json:"skipped"`
+	Items    []ArchiveResultItem `json:"items"`
+}
+
 type Dashboard struct {
 	ActiveOrders int     `json:"activeOrders"`
 	ToSettle     int     `json:"toSettle"`
@@ -142,6 +175,9 @@ func main() {
 	mux.HandleFunc("/api/overview", app.handleOverview)
 	mux.HandleFunc("/api/orders", app.handleOrders)
 	mux.HandleFunc("/api/orders/", app.handleOrderAction)
+	mux.HandleFunc("/api/archive/preview", app.handleArchivePreview)
+	mux.HandleFunc("/api/archive/execute", app.handleArchiveExecute)
+	mux.HandleFunc("/api/archive/orders/", app.handleArchiveOrdersRoute)
 	mux.Handle("/", http.FileServer(http.Dir(filepath.Join(baseDir, "..", "frontend"))))
 	log.Printf("stage-rent listening on http://%s", listenAddr)
 	if err := http.ListenAndServe(listenAddr, mux); err != nil {
@@ -231,6 +267,7 @@ func seedData() StoreData {
 				Events: []Event{{At: now, Action: "创建订单", Note: "巡演设备租赁"}, {At: now, Action: "确认出库", Note: "现场已签收"}, {At: now, Action: "归还登记", Note: "1 块 LED 屏模块破损"}},
 			},
 		},
+		ArchivedOrders: []Order{},
 	}
 }
 
@@ -524,6 +561,175 @@ func (a *App) calculateOverdueLocked(order *Order, actualReturn string) float64 
 	return baseDaily * float64(days) * 1.2
 }
 
+func (a *App) handleArchivePreview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "只支持 GET")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cutoff := time.Now().AddDate(0, -3, 0)
+	var items []ArchivePreviewItem
+	eligible := 0
+	skipped := 0
+	for _, order := range a.data.Orders {
+		updatedAt, err := time.Parse(time.RFC3339, order.UpdatedAt)
+		if err != nil {
+			continue
+		}
+		if !updatedAt.Before(cutoff) {
+			continue
+		}
+		item := ArchivePreviewItem{
+			ID:         order.ID,
+			ClientName: order.ClientName,
+			EventName:  order.EventName,
+			Status:     order.Status,
+			UpdatedAt:  order.UpdatedAt,
+		}
+		if order.Status == StatusSettled || order.Status == StatusCanceled {
+			item.Skipped = false
+			eligible++
+		} else {
+			item.Skipped = true
+			reason := "订单状态为「" + statusText(order.Status) + "」，不可归档"
+			item.SkipReason = reason
+			skipped++
+		}
+		items = append(items, item)
+	}
+	if items == nil {
+		items = []ArchivePreviewItem{}
+	}
+	writeJSON(w, ArchivePreviewResponse{
+		Total:    len(items),
+		Eligible: eligible,
+		Skipped:  skipped,
+		Items:    items,
+	})
+}
+
+func statusText(s OrderStatus) string {
+	switch s {
+	case StatusReserved:
+		return "待出库"
+	case StatusOutbound:
+		return "已出库"
+	case StatusReturned:
+		return "待结算"
+	case StatusSettled:
+		return "已结算"
+	case StatusCanceled:
+		return "已取消"
+	default:
+		return string(s)
+	}
+}
+
+func (a *App) handleArchiveExecute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeError(w, http.StatusMethodNotAllowed, "只支持 POST")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	cutoff := time.Now().AddDate(0, -3, 0)
+	var results []ArchiveResultItem
+	archived := 0
+	skipped := 0
+	var remaining []Order
+	for _, order := range a.data.Orders {
+		updatedAt, err := time.Parse(time.RFC3339, order.UpdatedAt)
+		if err != nil {
+			remaining = append(remaining, order)
+			continue
+		}
+		if !updatedAt.Before(cutoff) {
+			remaining = append(remaining, order)
+			continue
+		}
+		item := ArchiveResultItem{
+			ID:         order.ID,
+			ClientName: order.ClientName,
+		}
+		if order.Status == StatusSettled || order.Status == StatusCanceled {
+			now := time.Now().Format(time.RFC3339)
+			order.ArchivedAt = now
+			a.data.ArchivedOrders = append(a.data.ArchivedOrders, order)
+			item.Archived = true
+			archived++
+		} else {
+			item.Archived = false
+			item.SkipReason = "订单状态为「" + statusText(order.Status) + "」，跳过归档"
+			remaining = append(remaining, order)
+			skipped++
+		}
+		results = append(results, item)
+	}
+	if results == nil {
+		results = []ArchiveResultItem{}
+	}
+	a.data.Orders = remaining
+	if err := a.saveLocked(); err != nil {
+		writeError(w, http.StatusInternalServerError, "归档保存失败")
+		return
+	}
+	writeJSON(w, ArchiveExecuteResponse{
+		Total:    len(results),
+		Archived: archived,
+		Skipped:  skipped,
+		Items:    results,
+	})
+}
+
+func (a *App) handleArchiveOrdersRoute(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeError(w, http.StatusMethodNotAllowed, "只支持 GET")
+		return
+	}
+	suffix := strings.TrimPrefix(r.URL.Path, "/api/archive/orders/")
+	if suffix != "" && r.URL.Path != "/api/archive/orders/" {
+		a.handleArchiveOrderDetail(w, r, suffix)
+		return
+	}
+	a.handleArchiveOrdersList(w, r)
+}
+
+func (a *App) handleArchiveOrdersList(w http.ResponseWriter, r *http.Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	month := r.URL.Query().Get("month")
+	clientName := r.URL.Query().Get("clientName")
+	var filtered []Order
+	for _, order := range a.data.ArchivedOrders {
+		if month != "" {
+			if len(order.StartDate) < 7 || order.StartDate[:7] != month {
+				continue
+			}
+		}
+		if clientName != "" && !strings.Contains(order.ClientName, clientName) {
+			continue
+		}
+		filtered = append(filtered, order)
+	}
+	if filtered == nil {
+		filtered = []Order{}
+	}
+	writeJSON(w, sortedOrders(filtered))
+}
+
+func (a *App) handleArchiveOrderDetail(w http.ResponseWriter, r *http.Request, id string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for _, order := range a.data.ArchivedOrders {
+		if order.ID == id {
+			writeJSON(w, order)
+			return
+		}
+	}
+	writeError(w, http.StatusNotFound, "归档订单不存在")
+}
+
 func (a *App) dashboardLocked() Dashboard {
 	var d Dashboard
 	for _, order := range a.data.Orders {
@@ -607,6 +813,9 @@ func lineQuantity(lines []EquipmentLine, id string) int {
 }
 
 func sortedOrders(orders []Order) []Order {
+	if len(orders) == 0 {
+		return []Order{}
+	}
 	copied := append([]Order(nil), orders...)
 	sort.Slice(copied, func(i, j int) bool { return copied[i].ID > copied[j].ID })
 	return copied
