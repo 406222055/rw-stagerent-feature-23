@@ -703,7 +703,7 @@ func (a *App) handleArchiveOrdersList(w http.ResponseWriter, r *http.Request) {
 	var filtered []Order
 	for _, order := range a.data.ArchivedOrders {
 		if month != "" {
-			if len(order.StartDate) < 7 || order.StartDate[:7] != month {
+			if len(order.ArchivedAt) < 7 || order.ArchivedAt[:7] != month {
 				continue
 			}
 		}
